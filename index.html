@@ -728,7 +728,7 @@ window.HVAC = window.HVAC || {};
 window.HVAC = window.HVAC || {};
 (function (H) {
   'use strict';
-  H.versao = '0.12.0';
+  H.versao = '0.12.2';
   H.dados = H.dados || {};
   H.util = H.util || {};
   H.motor = H.motor || {};
@@ -5659,9 +5659,9 @@ window.HVAC = window.HVAC || {};
       (function () { var ml = null; H.motor.DIAS.forEach(function (dia) { if (!ml || x.dias[dia].latPico > ml.latPico) ml = x.dias[dia]; });
         return ml.latPico > 0 ? '<p class="fraco">Maior carga latente: ' + f.num(ml.latPico, 0) + ' W no dia de ' + ml.nomeDia + ' (define a capacidade de desumidificação).</p>' : ''; })() +
       (maior ? '<div class="aviso" style="margin:10px 0 0">No dia de ' + maior.nomeDia + ' de ' + H.motor.MESES[maior.mes - 1] + ' a capacidade seria maior: ' + f.num(capDe(maior), 0) + ' W (' + f.num(trDe(maior), 2) +
-        ' TR). Ele só entra na escolha quando o sistema tem controle de umidade (passo Projeto, "Controle de umidade").</div>' : '') +
-      (x.sensivelMaximo && (x.sensivelMaximo.dia !== x.dia || x.sensivelMaximo.mes !== x.mes) ? '<div class="aviso" style="margin:10px 0 0">A maior carga sensível está em outra combinação: ' + f.num(x.sensivelMaximo.valor, 0) + ' W às ' + x.sensivelMaximo.hora +
-        ' h de ' + H.motor.MESES[x.sensivelMaximo.mes - 1] + ', dia de ' + x.sensivelMaximo.nomeDia + '. A serpentina (Resultados) é calculada na combinação adotada; confira a capacidade sensível do equipamento também nesta outra combinação. A capacidade total sai do dia adotado.</div>' : ''));
+        ' TR). Ele só entra na escolha quando o sistema tem controle de umidade (passo Projeto, "Controle de umidade").</div>' : ''));
+      // 0.12.2 (pedido do Francisco, 2026-12-04): sai o quadro "A maior carga sensível está em outra combinação…"; o sensível máximo
+      // (valor, mês, dia e hora) segue no indicador "Sensível máximo" de Resultados
   }
   // ---------------------------------------------------------------- Projeto
   /* Premissas da serpentina (etapa 4; textos S1 a S6 aprovados pelo Francisco em 2026-11-04): recolhidas no fim do cartão Sistema de ar, com o valor
@@ -5682,18 +5682,27 @@ window.HVAC = window.HVAC || {};
   }
   /* Condições externas dos 12 meses (passo Projeto e memorial). v0.12.0 (feedback recebido pelo Francisco, 2026-12-04): sem a "/";
      cada dia em duas colunas com nome próprio, a variável que define o dia primeiro (antes o cabeçalho do dia de tbu máxima dizia
-     "tbu / tbs" e os valores saíam tbs / tbu). tela = selo "adotado"; folha = "(adotado)" em texto */
-  function quadroClimaMeses(p, mesAdotado, tela) {
-    var linhas = '', m, x, d;
+     "tbu / tbs" e os valores saíam tbs / tbu). tela = selo "adotado"; folha = "(adotado)" em texto.
+     meses (só na tela; rs.meses de M.resumo): coluna "Capacidade do sistema (W)" em cada dia, a adotada em negrito com o selo
+     (pedido do Francisco, 2026-12-04: a temperatura sozinha não explica o mês adotado). O memorial completo já tem a Varredura */
+  function quadroClimaMeses(p, mesAdotado, tela, meses) {
+    var linhas = '', m, x, d, vm;
     function c(v, casas) { return '<td class="num">' + f.num(v, casas) + '</td>'; }
+    function cap(v) {
+      if (!v) return '<td></td>';
+      return '<td class="num">' + (v.adotado ? '<b>' + f.num(v.capW, 0) + '</b> <span class="selo calc">adotado</span>' : f.num(v.capW, 0)) + '</td>';
+    }
     for (m = 1; m <= 12; m++) {
       x = H.motor.contexto(p, m); d = x.dias;
-      linhas += '<tr' + (m === mesAdotado ? ' class="total"' : '') + '><td>' + H.motor.MESES[m - 1] + (m === mesAdotado ? (tela ? ' <span class="selo calc">adotado</span>' : ' (adotado)') : '') + '</td>' +
-        c(d.tbs.tbs, 1) + c(d.tbs.tbu, 1) + c(d.tbu.tbu, 1) + c(d.tbu.tbs, 1) + c(d.tbs.dTbs, 1) + c(x.tauB, 3) + c(x.tauD, 3) + '</tr>';
+      vm = meses ? meses.filter(function (q) { return q.mes === m; })[0] : null;
+      linhas += '<tr' + (m === mesAdotado ? ' class="total"' : '') + '><td>' + H.motor.MESES[m - 1] + (m === mesAdotado && !meses ? (tela ? ' <span class="selo calc">adotado</span>' : ' (adotado)') : '') + '</td>' +
+        c(d.tbs.tbs, 1) + c(d.tbs.tbu, 1) + (meses ? cap(vm && vm.dias.tbs) : '') + c(d.tbu.tbu, 1) + c(d.tbu.tbs, 1) + (meses ? cap(vm && vm.dias.tbu) : '') +
+        c(d.tbs.dTbs, 1) + c(x.tauB, 3) + c(x.tauD, 3) + '</tr>';
     }
-    return '<table><thead><tr><th rowspan="2">Mês</th><th colspan="2" class="num">Dia de tbs máxima</th><th colspan="2" class="num">Dia de tbu máxima</th>' +
+    var g = meses ? 3 : 2, capTh = meses ? '<th class="num">Capacidade do sistema (W)</th>' : '';
+    return '<table><thead><tr><th rowspan="2">Mês</th><th colspan="' + g + '" class="num">Dia de tbs máxima</th><th colspan="' + g + '" class="num">Dia de tbu máxima</th>' +
       '<th rowspan="2" class="num">Variação diária (°C)</th><th rowspan="2" class="num">τb</th><th rowspan="2" class="num">τd</th></tr>' +
-      '<tr><th class="num">tbs (°C)</th><th class="num">tbu coincidente (°C)</th><th class="num">tbu (°C)</th><th class="num">tbs coincidente (°C)</th></tr></thead><tbody>' +
+      '<tr><th class="num">tbs (°C)</th><th class="num">tbu coincidente (°C)</th>' + capTh + '<th class="num">tbu (°C)</th><th class="num">tbs coincidente (°C)</th>' + capTh + '</tr></thead><tbody>' +
       linhas + '</tbody></table>';
   }
   function projeto(E) {
@@ -5703,8 +5712,10 @@ window.HVAC = window.HVAC || {};
       var fonteMes = H.dados.motor.climaMensal[rs.mes - 1].fonte;
       return '<div class="sub"><h3>Condições externas por mês ' + C.selo('demo', 'CONFERIR', CLIMA_MESES + ' Fonte da linha do mês adotado: ' + fonteMes) + '</h3>' +
         '<p class="suave" style="margin-bottom:10px">' + CLIMA_MESES + '</p>' +
-        '<div class="tabela-rolo">' + quadroClimaMeses(p, rs.mes, true) + '</div>' +
-        '<p class="fraco" style="margin-top:8px">O mês adotado é o de maior capacidade do sistema, não o de maior temperatura.</p></div>';
+        '<div class="tabela-rolo">' + quadroClimaMeses(p, rs.mes, true, rs.meses) + '</div>' +
+        // Texto aprovado pelo Francisco em 2026-12-04 (só na tela; o memorial já tem a linha Método e a Varredura)
+        '<p class="fraco" style="margin-top:10px"><b>Por que este mês</b><br>A capacidade do sistema não depende só da temperatura. A posição do sol e a transparência do céu (τb, τd) mudam a cada mês e mudam o ganho pelos vidros e pelas paredes de cada fachada; a tbu muda o calor latente do ar exterior. Por isso o mês mais quente nem sempre é o de maior carga.</p>' +
+        '<p class="fraco" style="margin-top:8px"><b>Como foi escolhido</b><br>O app calcula a capacidade do sistema nas 24 h de cada dia de projeto (tbs máxima e tbu máxima; umidade máxima quando há controle de umidade) nos 12 meses e adota a combinação de maior valor (NBR 16401-1, p. 11, l. 19). A coluna "Capacidade do sistema" mostra o maior valor de cada dia; o adotado está em destaque.</p></div>';
     })();
     return cabeca('Passo 1 de 4', 'Projeto', 'Dados que valem para todos os ambientes. O que vem da norma já está preenchido.') +
       C.aprender('As condições externas de projeto não são a temperatura mais alta já registrada: são valores que só são superados em uma pequena fração das horas do ano (0,4 %, por exemplo, são cerca de 35 h por ano). Projetar para o extremo absoluto superdimensiona o sistema.') +
