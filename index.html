@@ -728,7 +728,7 @@ window.HVAC = window.HVAC || {};
 window.HVAC = window.HVAC || {};
 (function (H) {
   'use strict';
-  H.versao = '0.11.0';
+  H.versao = '0.12.0';
   H.dados = H.dados || {};
   H.util = H.util || {};
   H.motor = H.motor || {};
@@ -3843,7 +3843,7 @@ window.HVAC = window.HVAC || {};
                      '', { id: 'capAmbiente', num: ra.capW }));
         lista.push(p('Capacidade de projeto', 'Q = capacidade × (1 + FS)', W(ra.capW, 1) + ' × (1 + ' + numMin(projeto.fs / 100, 2, 4) + ')', W(ra.capProjetoW),
                      'FS informado pelo projetista', { id: 'capProjeto', num: ra.capProjetoW }));
-        lista.push(p('Em toneladas de refrigeração', 'TR = Q / 3.516,85', W(ra.capProjetoW, 1) + ' / 3.516,85 W/TR', f.num(ra.capTR, 3) + ' TR', '1 TR = 12.000 BTU/h = 3.516,85 W', { id: 'tr', num: ra.capTR }));
+        lista.push(p('Em toneladas de refrigeração', 'TR = Q / 3.516,85', W(ra.capProjetoW, 1) + ' / 3.516,85 W/TR', f.num(ra.capTR, 3) + ' TR', '1 TR = 12.000 Btu/h = 3.516,85 W', { id: 'tr', num: ra.capTR }));
         lista.push(p('Densidade de carga', 'Q / A', W(ra.capProjetoW, 1) + ' / ' + f.num(amb.area, 1) + ' m²', f.num(ra.wm2, 1) + ' W/m²', '', { id: 'wm2', num: ra.wm2 }));
         if (ra.segunda.hora !== null) lista.push(p('Segunda maior hora da carga do ambiente', 'maior valor da janela, depois do pico', ra.segunda.hora + ' h', W(ra.segunda.totalW), 'Mesma combinação adotada', { id: 'segunda', num: ra.segunda.totalW }));
       } else {
@@ -3857,7 +3857,7 @@ window.HVAC = window.HVAC || {};
                      '', { id: 'capSistema', num: rs.capSistemaW }));
         lista.push(p('Capacidade de projeto', 'Q = capacidade do sistema × (1 + FS)', W(rs.capSistemaW, 1) + ' × (1 + ' + numMin(projeto.fs / 100, 2, 4) + ')', W(rs.capProjetoW),
                      'FS informado pelo projetista', { id: 'capProjeto', num: rs.capProjetoW }));
-        lista.push(p('Em toneladas de refrigeração', 'TR = Q / 3.516,85', W(rs.capProjetoW, 1) + ' / 3.516,85 W/TR', f.num(rs.capTR, 3) + ' TR', '1 TR = 12.000 BTU/h = 3.516,85 W', { id: 'tr', num: rs.capTR }));
+        lista.push(p('Em toneladas de refrigeração', 'TR = Q / 3.516,85', W(rs.capProjetoW, 1) + ' / 3.516,85 W/TR', f.num(rs.capTR, 3) + ' TR', '1 TR = 12.000 Btu/h = 3.516,85 W', { id: 'tr', num: rs.capTR }));
         lista.push(p('Densidade de carga', 'Q / A', W(rs.capProjetoW, 1) + ' / ' + f.num(res.area, 1) + ' m²', f.num(rs.wm2, 1) + ' W/m²', '', { id: 'wm2', num: rs.wm2 }));
         if (rs.segunda) lista.push(p('Segunda maior hora da capacidade', 'maior valor da janela, depois do pico', rs.segunda.hora + ' h', W(rs.segunda.capW) + ' (' + W(rs.segunda.difW) + ' abaixo do pico)',
                                      'Mesma combinação adotada', { id: 'segunda', num: rs.segunda.capW }));
@@ -5680,21 +5680,31 @@ window.HVAC = window.HVAC || {};
                 seloPadrao: 'em uso: 0 W', fonte: FONTE_Q_VENT }) +
       '</div></details>';
   }
+  /* Condições externas dos 12 meses (passo Projeto e memorial). v0.12.0 (feedback recebido pelo Francisco, 2026-12-04): sem a "/";
+     cada dia em duas colunas com nome próprio, a variável que define o dia primeiro (antes o cabeçalho do dia de tbu máxima dizia
+     "tbu / tbs" e os valores saíam tbs / tbu). tela = selo "adotado"; folha = "(adotado)" em texto */
+  function quadroClimaMeses(p, mesAdotado, tela) {
+    var linhas = '', m, x, d;
+    function c(v, casas) { return '<td class="num">' + f.num(v, casas) + '</td>'; }
+    for (m = 1; m <= 12; m++) {
+      x = H.motor.contexto(p, m); d = x.dias;
+      linhas += '<tr' + (m === mesAdotado ? ' class="total"' : '') + '><td>' + H.motor.MESES[m - 1] + (m === mesAdotado ? (tela ? ' <span class="selo calc">adotado</span>' : ' (adotado)') : '') + '</td>' +
+        c(d.tbs.tbs, 1) + c(d.tbs.tbu, 1) + c(d.tbu.tbu, 1) + c(d.tbu.tbs, 1) + c(d.tbs.dTbs, 1) + c(x.tauB, 3) + c(x.tauD, 3) + '</tr>';
+    }
+    return '<table><thead><tr><th rowspan="2">Mês</th><th colspan="2" class="num">Dia de tbs máxima</th><th colspan="2" class="num">Dia de tbu máxima</th>' +
+      '<th rowspan="2" class="num">Variação diária (°C)</th><th rowspan="2" class="num">τb</th><th rowspan="2" class="num">τd</th></tr>' +
+      '<tr><th class="num">tbs (°C)</th><th class="num">tbu coincidente (°C)</th><th class="num">tbu (°C)</th><th class="num">tbs coincidente (°C)</th></tr></thead><tbody>' +
+      linhas + '</tbody></table>';
+  }
   function projeto(E) {
     var p = E.projeto, cj = H.motor.conjunto(E), clima = climaDe(p), pctF = clima.freq.replace('.', ',') + ' %';
     var rs = H.motor.resumo(cj, p), sis = rs.sistema, recirc = sis.tipo === H.motor.arExterior.SIS_RECIRC, nomeMes = H.motor.MESES[rs.mes - 1];
     var quadroMes = (function () {
-      var linhas = '', fonteMes = H.dados.motor.climaMensal[rs.mes - 1].fonte, m, x;
-      for (m = 1; m <= 12; m++) {
-        x = H.motor.contexto(p, m);
-        linhas += '<tr' + (m === rs.mes ? ' class="total"' : '') + '><td>' + H.motor.MESES[m - 1] + (m === rs.mes ? ' <span class="selo calc">adotado</span>' : '') + '</td><td class="num">' +
-          f.num(x.dias.tbs.tbs, 1) + ' / ' + f.num(x.dias.tbs.tbu, 1) + ' °C</td><td class="num">' + f.num(x.dias.tbu.tbs, 1) + ' / ' + f.num(x.dias.tbu.tbu, 1) + ' °C</td><td class="num">' +
-          f.num(x.dias.tbs.dTbs, 1) + ' °C</td><td class="num">' + f.num(x.tauB, 3) + '</td><td class="num">' + f.num(x.tauD, 3) + '</td></tr>';
-      }
+      var fonteMes = H.dados.motor.climaMensal[rs.mes - 1].fonte;
       return '<div class="sub"><h3>Condições externas por mês ' + C.selo('demo', 'CONFERIR', CLIMA_MESES + ' Fonte da linha do mês adotado: ' + fonteMes) + '</h3>' +
         '<p class="suave" style="margin-bottom:10px">' + CLIMA_MESES + '</p>' +
-        '<div class="tabela-rolo"><table><thead><tr><th>Mês</th><th class="num">Dia de tbs máxima (tbs / tbu coincidente)</th><th class="num">Dia de tbu máxima (tbu / tbs coincidente)</th><th class="num">Variação diária</th><th class="num">τb</th><th class="num">τd</th></tr></thead><tbody>' +
-        linhas + '</tbody></table></div></div>';
+        '<div class="tabela-rolo">' + quadroClimaMeses(p, rs.mes, true) + '</div>' +
+        '<p class="fraco" style="margin-top:8px">O mês adotado é o de maior capacidade do sistema, não o de maior temperatura.</p></div>';
     })();
     return cabeca('Passo 1 de 4', 'Projeto', 'Dados que valem para todos os ambientes. O que vem da norma já está preenchido.') +
       C.aprender('As condições externas de projeto não são a temperatura mais alta já registrada: são valores que só são superados em uma pequena fração das horas do ano (0,4 %, por exemplo, são cerca de 35 h por ano). Projetar para o extremo absoluto superdimensiona o sistema.') +
@@ -6182,7 +6192,7 @@ window.HVAC = window.HVAC || {};
   }
 
   H.ui.telas = { inicio: inicio, projeto: projeto, ambientes: ambientes, ambiente: ambiente, janelaModelos: janelaModelos, cabeca: cabeca, kpi: kpi, FACES: FACES, DEMO_ENV: DEMO_ENV,
-                 tabelaDias: tabelaDias, categoriaDaFace: categoriaDaFace, climaDe: climaDe, CLIMA_MESES: CLIMA_MESES };
+                 tabelaDias: tabelaDias, categoriaDaFace: categoriaDaFace, climaDe: climaDe, CLIMA_MESES: CLIMA_MESES, quadroClimaMeses: quadroClimaMeses };
 })(window.HVAC);
 
 </script>
@@ -6194,7 +6204,8 @@ window.HVAC = window.HVAC || {};
   'use strict';
   var f = H.util.fmt, esc = f.esc, C = H.ui.c, T = H.ui.telas, M = H.motor;
   var DIA_CURTO = { tbs: 'tbs máx.', tbu: 'tbu máx.', umi: 'umidade máx.' };
-  var BTU_POR_W = 3.41214;
+  // Btu/h pela mesma definição do TR do motor (1 TR = 12.000 Btu/h = H.dados.W_POR_TR W): Btu/h = TR × 12.000, sem arredondamento à parte (v0.12.0)
+  function btu(w) { return w * 12000 / H.dados.W_POR_TR; }
 
   function mes(n) { return M.MESES[n - 1]; }
   function numBtn(chave, texto) { return '<button type="button" class="valor-calc num" data-acao="conta" data-chave="' + chave + '" title="Abrir a conta">' + texto + '</button>'; }
@@ -6333,20 +6344,24 @@ window.HVAC = window.HVAC || {};
       (outra ? '<p class="fraco" style="margin-top:8px">A maior carga do ambiente no ano é ' + f.num(am.totalW, 0) + ' W (' + mes(am.mes) + ', dia de ' + am.nomeDia + ', ' + am.hora + ' h); a capacidade do sistema é dimensionada na combinação acima.</p>' : '');
   }
 
-  // Linhas "Por ambiente" (Resultados e memorial): cada ambiente na sua combinação adotada e o conjunto na do sistema
+  // Linhas "Por ambiente" (Resultados e memorial): cada ambiente na sua combinação adotada e o conjunto na do sistema.
+  // v0.12.0 (feedback recebido pelo Francisco, 2026-12-04): capacidade de projeto, com FS, em W, Btu/h e TR lado a lado; a do sistema segue sem FS
   function tabelaPorAmbiente(E, cj, rs, folha, soCarga) {   // folha = memorial: sem as notas sob as tabelas (v0.9.4); soCarga: só a 1ª tabela (memorial resumido, v0.11.0)
+    function proj(w, tr, wm2) { return '<td class="num">' + f.num(w, 0) + '</td><td class="num">' + f.num(btu(w), 0) + '</td><td class="num">' + f.num(tr, 2) + '</td><td class="num">' + f.num(wm2, 0) + '</td>'; }
     var linhas = E.ambientes.map(function (amb, i) {
       var ra = M.resumoAmbiente(cj.ambientes[i], E.projeto);
       return '<tr class="clicavel" data-acao="ir" data-rota="#/ambiente/' + i + '"><td>' + esc(amb.nome) + '</td><td class="num">' + f.num(amb.area, 0) + '</td><td class="num">' + mes(ra.mes) + ' · ' + DIA_CURTO[ra.dia] + ' · ' + ra.hora + ' h</td>' +
-        '<td class="num">' + f.num(ra.capW - ra.retornoW, 0) + '</td><td class="num">' + f.num(ra.retornoW, 0) + '</td><td class="num">' + f.num(ra.capW, 0) + '</td><td class="num">' + f.num(ra.capTR, 2) + '</td><td class="num">' + f.num(ra.wm2, 0) + '</td></tr>';
+        '<td class="num">' + f.num(ra.capW - ra.retornoW, 0) + '</td><td class="num">' + f.num(ra.retornoW, 0) + '</td><td class="num">' + f.num(ra.capW, 0) + '</td>' + proj(ra.capProjetoW, ra.capTR, ra.wm2) + '</tr>';
     }).join('');
     var pt = rs.ponte;
-    return '<div class="tabela-rolo"><table><thead><tr><th>Ambiente</th><th class="num">Área (m²)</th><th class="num">Combinação</th><th class="num">Carga do ambiente (W)</th><th class="num">Calor ao retorno (W)</th><th class="num">Capacidade (W)</th><th class="num">TR (com FS)</th><th class="num">W/m²</th></tr></thead><tbody>' +
-      linhas + '<tr><td>Acréscimo de ar exterior do sistema (Ev = ' + H.motor.passos.evTxt(rs.sistema.ev) + ')</td><td></td><td></td><td></td><td></td><td class="num">' + f.num(pt.acrescimo, 0) + '</td><td></td><td></td></tr>' +
+    return '<div class="tabela-rolo"><table><thead><tr><th rowspan="2">Ambiente</th><th rowspan="2" class="num">Área (m²)</th><th rowspan="2" class="num">Combinação</th><th rowspan="2" class="num">Carga do ambiente (W)</th><th rowspan="2" class="num">Calor ao retorno (W)</th><th rowspan="2" class="num">Capacidade do sistema (W)</th>' +
+      '<th colspan="3" class="num">Capacidade de projeto, com FS</th><th rowspan="2" class="num">W/m²</th></tr>' +
+      '<tr><th class="num">(W)</th><th class="num">(Btu/h)</th><th class="num">(TR)</th></tr></thead><tbody>' +
+      linhas + '<tr><td>Acréscimo de ar exterior do sistema (Ev = ' + H.motor.passos.evTxt(rs.sistema.ev) + ')</td><td></td><td></td><td></td><td></td><td class="num">' + f.num(pt.acrescimo, 0) + '</td><td></td><td></td><td></td><td></td></tr>' +
       '<tr class="total"><td>Conjunto (capacidade do sistema)</td><td class="num">' + f.num(cj.area, 0) + '</td><td class="num">' + mes(rs.mes) + ' · ' + DIA_CURTO[rs.dia] + ' · ' + rs.hora + ' h</td><td class="num">' + f.num(pt.cargaAmbHora, 0) + '</td><td class="num">' + f.num(pt.retornoHora, 0) +
-      '</td><td class="num">' + f.num(rs.capSistemaW, 0) + '</td><td class="num">' + f.num(rs.capTR, 2) + '</td><td class="num">' + f.num(rs.wm2, 0) + '</td></tr></tbody></table></div>' +
+      '</td><td class="num">' + f.num(rs.capSistemaW, 0) + '</td>' + proj(rs.capProjetoW, rs.capTR, rs.wm2) + '</tr></tbody></table></div>' +
       (soCarga ? '' : (folha ? tabelaSensivelAmbiente(E, cj, true) : '<p class="fraco" style="margin-top:8px">Cada ambiente na sua própria combinação de mês, dia e hora; o conjunto, na do sistema. Soma dos máximos do ano de cada ambiente: ' + f.num(cj.somaPicos, 0) + ' W · soma das cargas dos ambientes na combinação adotada: ' + f.num(cj.somaCombinacao, 0) + ' W · pico simultâneo: ' + f.num(cj.totalPico, 0) + ' W · fator de diversidade (pico simultâneo ÷ soma na combinação adotada): ' + f.num(cj.diversidade, 2) +
-      '. TR e W/m² incluem o fator de segurança de ' + f.num(E.projeto.fs, 0) + ' %.</p>' + tabelaSensivelAmbiente(E, cj)) +
+      '. Capacidade de projeto e W/m² incluem o fator de segurança de ' + f.num(E.projeto.fs, 0) + ' %.</p>' + tabelaSensivelAmbiente(E, cj)) +
       tabelaVazoes(E, cj, folha));
   }
 
@@ -6430,7 +6445,7 @@ window.HVAC = window.HVAC || {};
     var cj = M.conjunto(E), comp = composicao(cj, E.projeto), rs = M.resumo(cj, E.projeto), am = rs.ambiente, sm = cj.sensivelMaximo;
     var hero = '<div class="cartao"><div class="heroi-res"><div><div class="fraco">Capacidade de projeto</div>' +
         '<button type="button" class="numero num" style="background:none;border:0;padding:0;color:inherit" data-acao="conta" data-chave="capacidade">' + f.num(rs.capTR, 2) + ' <small>TR</small></button>' +
-        '<div class="suave num">' + f.num(rs.capProjetoW, 0) + ' W · ' + f.num(rs.capProjetoW * BTU_POR_W, 0) + ' BTU/h</div>' +
+        '<div class="suave num">' + f.num(rs.capProjetoW, 0) + ' W · ' + f.num(btu(rs.capProjetoW), 0) + ' Btu/h</div>' +
         '<div class="suave">' + mes(rs.mes) + ' · dia de ' + rs.nomeDia + ' · ' + rs.hora + ' h</div></div>' +
         '<div class="kpis">' +
           kpiMes('Carga do ambiente (máximo do ano)', f.num(am.totalW, 0) + ' W', mes(am.mes) + ', dia de ' + am.nomeDia + ', ' + am.hora + ' h') +
@@ -6460,15 +6475,7 @@ window.HVAC = window.HVAC || {};
 
   // ---------------------------------------------------------------- Memorial
   // Quadro das condições externas dos 12 meses (marca CONFERIR: dados mensais da ASHRAE 2021 a conferir com a folha oficial)
-  function quadroMeses(p, mesAdotado) {
-    var linhas = '', n, x;
-    for (n = 1; n <= 12; n++) {
-      x = M.contexto(p, n);
-      linhas += '<tr' + (n === mesAdotado ? ' class="total"' : '') + '><td>' + mes(n) + (n === mesAdotado ? ' (adotado)' : '') + '</td><td class="num">' + f.num(x.dias.tbs.tbs, 1) + ' / ' + f.num(x.dias.tbs.tbu, 1) + ' °C</td><td class="num">' +
-        f.num(x.dias.tbu.tbs, 1) + ' / ' + f.num(x.dias.tbu.tbu, 1) + ' °C</td><td class="num">' + f.num(x.dias.tbs.dTbs, 1) + ' °C</td><td class="num">' + f.num(x.tauB, 3) + '</td><td class="num">' + f.num(x.tauD, 3) + '</td></tr>';
-    }
-    return '<table><thead><tr><th>Mês</th><th class="num">Dia de tbs máxima (tbs / tbu coincidente)</th><th class="num">Dia de tbu máxima (tbu / tbs coincidente)</th><th class="num">Variação diária</th><th class="num">τb</th><th class="num">τd</th></tr></thead><tbody>' + linhas + '</tbody></table>';
-  }
+  function quadroMeses(p, mesAdotado) { return T.quadroClimaMeses(p, mesAdotado, false); }   // o mesmo quadro do passo Projeto (v0.12.0)
 
   // Séries CTS usadas pelos elementos do ambiente: id, descrição e fonte, 24 fatores em %, soma
   function tabelaCts(r) {
@@ -6500,7 +6507,7 @@ window.HVAC = window.HVAC || {};
       return Math.abs(a.tInt - clima.tint) > 1e-9 || Math.abs(a.urInt - clima.ur) > 1e-9 ? esc(amb.nome) + ': ' + f.num(a.tInt, 1) + ' °C e ' + f.num(a.urInt, 0) + ' %' : '';
     }).filter(function (x) { return x; });
     return '<tr><td>Local</td><td>' + esc(clima.cidade) + ', ' + esc(clima.estacao) + ', altitude ' + f.num(clima.altitude, 0) + ' m, pressão ' + f.num(clima.pressao, 2) + ' kPa</td></tr>' +
-      '<tr><td>Condições externas</td><td>Frequência ' + f.num(Number(fq), 1) + ' %. Dia de tbs máxima: ' + f.num(clima.tbs, 1) + ' / ' + f.num(clima.tbu, 1) + ' °C. Dia de tbu máxima: ' + f.num(kc['tbs_coinc_' + fq], 1) + ' / ' + f.num(kc['tbu_max_' + fq], 1) + ' °C' +
+      '<tr><td>Condições externas</td><td>Frequência ' + f.num(Number(fq), 1) + ' %. Dia de tbs máxima: tbs ' + f.num(clima.tbs, 1) + ' °C, tbu coincidente ' + f.num(clima.tbu, 1) + ' °C. Dia de tbu máxima: tbu ' + f.num(kc['tbu_max_' + fq], 1) + ' °C, tbs coincidente ' + f.num(kc['tbs_coinc_' + fq], 1) + ' °C' +
         (p.controleUmidade ? '. Dia de umidade máxima: tpo ' + f.num(kc['tpo_umid_' + fq], 1) + ' °C, ' + f.num(kc['w_umid_' + fq], 1) + ' g/kg, tbs ' + f.num(kc['tbs_umid_' + fq], 1) + ' °C' : '') + (comFonte ? ' (' + esc(clima.fonteClima) + ')' : '') + '</td></tr>' +
       '<tr><td>Condições internas</td><td>' + f.num(clima.tint, 1) + ' °C e ' + f.num(clima.ur, 0) + ' %' + (diferem.length ? '; ' + diferem.join('; ') : '') + '</td></tr>' +
       '<tr><td>Combinação adotada</td><td>' + mes(rs.mes) + ', dia de ' + rs.nomeDia + ', ' + rs.hora + ' h</td></tr>' +
@@ -6518,7 +6525,7 @@ window.HVAC = window.HVAC || {};
       '<tr><td>+ Acréscimo de ar exterior do sistema (Ev = ' + H.motor.passos.evTxt(sis.ev) + ')</td><td class="num">' + f.num(pt.acrescimo, 0) + ' W</td><td>' + (resumido ? '' : '(1/Ev − 1) · ar exterior sensível + máx(0; latente)') + '</td></tr>' +
       '<tr class="total"><td>= Capacidade do sistema</td><td class="num">' + f.num(rs.capSistemaW, 0) + ' W</td><td>' + mes(rs.mes) + ', dia de ' + rs.nomeDia + ', ' + rs.hora + ' h</td></tr>' +
       '<tr><td>× (1 + FS), FS = ' + f.num(p.fs, 1) + ' %</td><td class="num">× ' + f.num(1 + p.fs / 100, 2) + '</td><td></td></tr>' +
-      '<tr class="total"><td>= Capacidade de projeto</td><td class="num">' + f.num(rs.capProjetoW, 0) + ' W</td><td>' + f.num(rs.capTR, 3) + ' TR (1 TR = 3.516,85 W) · ' + f.num(rs.capProjetoW * BTU_POR_W, 0) + ' BTU/h · ' + f.num(rs.wm2, 1) + ' W/m²</td></tr>' +
+      '<tr class="total"><td>= Capacidade de projeto</td><td class="num">' + f.num(rs.capProjetoW, 0) + ' W</td><td>' + f.num(rs.capTR, 3) + ' TR (1 TR = 3.516,85 W) · ' + f.num(btu(rs.capProjetoW), 0) + ' Btu/h · ' + f.num(rs.wm2, 1) + ' W/m²</td></tr>' +
       (rs.segunda ? '<tr><td>Segunda maior hora da capacidade</td><td class="num">' + f.num(rs.segunda.capW, 0) + ' W</td><td>' + rs.segunda.hora + ' h, ' + f.num(rs.segunda.difW, 0) + ' W abaixo do pico</td></tr>' : '') +
       '</tbody></table>';
   }
